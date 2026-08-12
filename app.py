@@ -611,135 +611,392 @@ elif page == "🔵 Clustering":
 #  PAGE : CLASSIFICATION
 # ══════════════════════════════════════════════
 elif page == "🎯 Classification":
-    st.markdown('<div class="big-title">🎯 Classification</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="big-title">🎯 Classification</div>',
+        unsafe_allow_html=True
+    )
 
+    # Vérifier qu'un dataset est disponible
     if st.session_state["df_processed"] is None:
-        st.warning("⚠️ Veuillez d'abord charger un fichier CSV dans la section Préprocessing.")
+        st.warning(
+            "⚠️ Veuillez d'abord charger un fichier CSV "
+            "dans la section Préprocessing."
+        )
         st.stop()
 
+    # Récupérer le dataframe
     df = st.session_state["df_processed"].copy()
+
     all_cols = df.columns.tolist()
     numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
 
-    # ── Paramètres ──────────────────────────
-    st.markdown('<div class="section-title">⚙️ Configuration</div>', unsafe_allow_html=True)
+    # ── Paramètres ─────────────────────────────
+
+    st.markdown(
+        '<div class="section-title">⚙️ Configuration</div>',
+        unsafe_allow_html=True
+    )
+
     col1, col2 = st.columns(2)
+
     with col1:
-        target_col = st.selectbox("Colonne cible (target)", all_cols,
-                                  index=len(all_cols)-1)
+        target_col = st.selectbox(
+            "Colonne cible (target)",
+            all_cols,
+            index=len(all_cols) - 1
+        )
+
     with col2:
-        test_size = st.slider("Taille du jeu de test (%)", 10, 40, 20) / 100
+        test_size = st.slider(
+            "Taille du jeu de test (%)",
+            10,
+            40,
+            20
+        ) / 100
 
     col3, col4 = st.columns(2)
-    with col3:
-        model_choice = st.selectbox("Modèle", ["Logistic Regression", "Decision Tree"])
-    with col4:
-        random_state = st.number_input("Random State", value=42, step=1)
 
-    # ── Préparation ──────────────────────────
-    feature_cols = [c for c in numeric_cols if c != target_col]
+    with col3:
+        model_choice = st.selectbox(
+            "Modèle",
+            [
+                "Logistic Regression",
+                "Decision Tree"
+            ]
+        )
+
+    with col4:
+        random_state = st.number_input(
+            "Random State",
+            value=42,
+            step=1
+        )
+
+    # ── Préparation ─────────────────────────────
+
+    feature_cols = [
+        c for c in numeric_cols
+        if c != target_col
+    ]
 
     if not feature_cols:
-        st.error("❌ Pas assez de features numériques.")
+        st.error(
+            "❌ Pas assez de features numériques."
+        )
         st.stop()
 
-    df_clean = df[feature_cols + [target_col]].dropna()
+    # Garder uniquement les colonnes nécessaires
+    df_clean = df[
+        feature_cols + [target_col]
+    ].dropna()
+
     X = df_clean[feature_cols]
     y = df_clean[target_col]
 
-    if len(y.unique()) < 2:
-        st.error("❌ La colonne cible doit avoir au moins 2 classes.")
+    # Vérifier le nombre de classes
+    if y.nunique() < 2:
+        st.error(
+            "❌ La colonne cible doit avoir au moins 2 classes."
+        )
         st.stop()
 
-    st.info(f"ℹ️ Features utilisées : **{len(feature_cols)}** colonnes | Cible : **{target_col}** ({len(y.unique())} classes)")
+    # Informations sur les données
+    st.info(
+        f"ℹ️ Features utilisées : "
+        f"**{len(feature_cols)}** colonnes | "
+        f"Cible : **{target_col}** "
+        f"({y.nunique()} classes)"
+    )
+
+    # ── Classification ───────────────────────────
 
     if st.button("🚀 Lancer la Classification"):
-        with st.spinner("⏳ Entraînement en cours..."):
-            # Split
-            X_train, X_test, y_train, y_test = train_test_split(
-                X, y, test_size=test_size, random_state=int(random_state), stratify=y
+
+        with st.spinner(
+            "⏳ Entraînement en cours..."
+        ):
+
+            # ── Vérification des classes ──────────
+
+            class_counts = y.value_counts()
+
+            # Nombre de classes ayant au moins 2 exemples
+            classes_valides = class_counts[
+                class_counts >= 2
+            ]
+
+            # ── Split des données ─────────────────
+
+            if class_counts.min() >= 2:
+
+                # Stratification possible
+                X_train, X_test, y_train, y_test = train_test_split(
+                    X,
+                    y,
+                    test_size=test_size,
+                    random_state=int(random_state),
+                    stratify=y
+                )
+
+            else:
+
+                # Certaines classes n'ont qu'un seul exemple
+                st.warning(
+                    "⚠️ Certaines classes possèdent "
+                    "moins de 2 exemples. "
+                    "La stratification a été désactivée."
+                )
+
+                X_train, X_test, y_train, y_test = train_test_split(
+                    X,
+                    y,
+                    test_size=test_size,
+                    random_state=int(random_state)
+                )
+
+            # Vérifier que le train contient au moins 2 classes
+            if y_train.nunique() < 2:
+
+                st.error(
+                    "❌ Le jeu d'entraînement contient "
+                    "moins de 2 classes. "
+                    "Impossible d'entraîner le modèle."
+                )
+
+                st.stop()
+
+            # ── Modèle ────────────────────────────
+
+            if model_choice == "Logistic Regression":
+
+                model = LogisticRegression(
+                    max_iter=1000,
+                    random_state=int(random_state)
+                )
+
+            else:
+
+                model = DecisionTreeClassifier(
+                    random_state=int(random_state)
+                )
+
+            # ── Entraînement ─────────────────────
+
+            model.fit(
+                X_train,
+                y_train
             )
 
-            # Modèle
-            if model_choice == "Logistic Regression":
-                model = LogisticRegression(max_iter=1000, random_state=int(random_state))
-            else:
-                model = DecisionTreeClassifier(random_state=int(random_state))
+            # ── Prédiction ───────────────────────
 
-            model.fit(X_train, y_train)
-            y_pred = model.predict(X_test)
+            y_pred = model.predict(
+                X_test
+            )
 
-        # ── Métriques ────────────────────────
-        st.markdown('<div class="section-title">📊 Métriques d\'Évaluation</div>', unsafe_allow_html=True)
+        # ══════════════════════════════════════════
+        #  MÉTRIQUES
+        # ══════════════════════════════════════════
 
-        avg = "binary" if len(y.unique()) == 2 else "weighted"
-        acc  = accuracy_score(y_test, y_pred)
-        prec = precision_score(y_test, y_pred, average=avg, zero_division=0)
-        rec  = recall_score(y_test, y_pred, average=avg, zero_division=0)
-        f1   = f1_score(y_test, y_pred, average=avg, zero_division=0)
+        st.markdown(
+            '<div class="section-title">'
+            '📊 Métriques d\'Évaluation'
+            '</div>',
+            unsafe_allow_html=True
+        )
+
+        # Type de moyenne
+        avg = (
+            "binary"
+            if y.nunique() == 2
+            else "weighted"
+        )
+
+        # Accuracy
+        acc = accuracy_score(
+            y_test,
+            y_pred
+        )
+
+        # Precision
+        prec = precision_score(
+            y_test,
+            y_pred,
+            average=avg,
+            zero_division=0
+        )
+
+        # Recall
+        rec = recall_score(
+            y_test,
+            y_pred,
+            average=avg,
+            zero_division=0
+        )
+
+        # F1
+        f1 = f1_score(
+            y_test,
+            y_pred,
+            average=avg,
+            zero_division=0
+        )
+
+        # ── Affichage des métriques ──────────────
 
         m1, m2, m3, m4 = st.columns(4)
-        metrics = [("Accuracy", acc), ("Precision", prec), ("Recall", rec), ("F1-Score", f1)]
-        for col, (name, val) in zip([m1, m2, m3, m4], metrics):
+
+        metrics = [
+            ("Accuracy", acc),
+            ("Precision", prec),
+            ("Recall", rec),
+            ("F1-Score", f1)
+        ]
+
+        for col, (name, val) in zip(
+            [m1, m2, m3, m4],
+            metrics
+        ):
+
             with col:
-                st.markdown(f"""
-                <div class="metric-box">
-                    <div class="metric-val">{val:.3f}</div>
-                    <div class="metric-label">{name}</div>
-                </div>""", unsafe_allow_html=True)
 
-        # ── Matrice de Confusion ─────────────
-        st.markdown('<div class="section-title">🟥 Matrice de Confusion</div>', unsafe_allow_html=True)
-        cm = confusion_matrix(y_test, y_pred)
-        labels_unique = sorted(y.unique())
+                st.markdown(
+                    f"""
+                    <div class="metric-box">
+                        <div class="metric-val">
+                            {val:.3f}
+                        </div>
+                        <div class="metric-label">
+                            {name}
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                )
 
-        fig, ax = plt.subplots(figsize=(6, 4))
-        fig.patch.set_facecolor("#161b22")
-        ax.set_facecolor("#0d1117")
+        # ══════════════════════════════════════════
+        #  MATRICE DE CONFUSION
+        # ══════════════════════════════════════════
+
+        st.markdown(
+            '<div class="section-title">'
+            '🟥 Matrice de Confusion'
+            '</div>',
+            unsafe_allow_html=True
+        )
+
+        cm = confusion_matrix(
+            y_test,
+            y_pred
+        )
+
+        labels_unique = sorted(
+            y.unique()
+        )
+
+        fig, ax = plt.subplots(
+            figsize=(6, 4)
+        )
+
+        fig.patch.set_facecolor(
+            "#161b22"
+        )
+
+        ax.set_facecolor(
+            "#0d1117"
+        )
 
         sns.heatmap(
-            cm, annot=True, fmt="d", cmap="Blues",
-            xticklabels=labels_unique, yticklabels=labels_unique,
-            ax=ax, linewidths=0.5, linecolor="#30363d",
-            annot_kws={"color": "#e6edf3", "fontsize": 12}
+            cm,
+            annot=True,
+            fmt="d",
+            cmap="Blues",
+            xticklabels=labels_unique,
+            yticklabels=labels_unique,
+            ax=ax,
+            linewidths=0.5,
+            linecolor="#30363d",
+            annot_kws={
+                "color": "#e6edf3",
+                "fontsize": 12
+            }
         )
-        ax.set_xlabel("Prédit", color="#8b949e", labelpad=10)
-        ax.set_ylabel("Réel", color="#8b949e", labelpad=10)
-        ax.set_title(f"Matrice de Confusion — {model_choice}", color="#e6edf3", pad=12)
-        ax.tick_params(colors="#8b949e")
-        plt.xticks(rotation=45, ha="right")
-        plt.yticks(rotation=0)
+
+        ax.set_xlabel(
+            "Prédit",
+            color="#8b949e",
+            labelpad=10
+        )
+
+        ax.set_ylabel(
+            "Réel",
+            color="#8b949e",
+            labelpad=10
+        )
+
+        ax.set_title(
+            f"Matrice de Confusion — {model_choice}",
+            color="#e6edf3",
+            pad=12
+        )
+
+        ax.tick_params(
+            colors="#8b949e"
+        )
+
+        plt.xticks(
+            rotation=45,
+            ha="right"
+        )
+
+        plt.yticks(
+            rotation=0
+        )
+
         st.pyplot(fig)
 
-        # ── Rapport ──────────────────────────
-        st.markdown('<div class="section-title">📋 Résumé</div>', unsafe_allow_html=True)
-        st.markdown(f"""
-        <div class="card">
-            <b>Modèle :</b> {model_choice}<br>
-            <b>Train :</b> {len(X_train)} exemples | <b>Test :</b> {len(X_test)} exemples<br>
-            <b>Classes :</b> {list(labels_unique)}<br>
-            <b>Features :</b> {', '.join(feature_cols[:5])}{'...' if len(feature_cols) > 5 else ''}
-        </div>
-        """, unsafe_allow_html=True)
+        # ══════════════════════════════════════════
+        #  RÉSUMÉ
+        # ══════════════════════════════════════════
+
+        st.markdown(
+            '<div class="section-title">'
+            '📋 Résumé'
+            '</div>',
+            unsafe_allow_html=True
+        )
+
+        st.markdown(
+            f"""
+            <div class="card">
+                <b>Modèle :</b> {model_choice}<br>
+                <b>Train :</b> {len(X_train)} exemples |
+                <b>Test :</b> {len(X_test)} exemples<br>
+                <b>Classes :</b> {list(labels_unique)}<br>
+                <b>Features :</b>
+                {', '.join(feature_cols[:5])}
+                {'...' if len(feature_cols) > 5 else ''}
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+        # ── Message selon Accuracy ───────────────
 
         if acc >= 0.85:
-            st.success(f"🎉 Excellent ! Accuracy = {acc:.2%}")
+
+            st.success(
+                f"🎉 Excellent ! Accuracy = {acc:.2%}"
+            )
+
         elif acc >= 0.70:
-            st.info(f"✅ Bon modèle. Accuracy = {acc:.2%}")
+
+            st.info(
+                f"✅ Bon modèle. Accuracy = {acc:.2%}"
+            )
+
         else:
-            st.warning(f"⚠️ Modèle à améliorer. Accuracy = {acc:.2%}")
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+            st.warning(
+                f"⚠️ Modèle à améliorer. "
+                f"Accuracy = {acc:.2%}"
+            )
