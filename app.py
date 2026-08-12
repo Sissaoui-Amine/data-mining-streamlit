@@ -582,7 +582,7 @@ elif page == "🔵 Clustering":
 
     all_lbls   = sorted(set(labels))
     n_colors   = max(len(all_lbls), 2)
-    colors_map = plt.cm.get_cmap("tab10", n_colors)
+    colors_map = plt.get_cmap("tab10", n_colors)
 
     fig, ax = plt.subplots(figsize=(7, 5))
     fig.patch.set_facecolor("#161b22")
